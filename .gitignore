@@ -1,0 +1,41 @@
+# Entornos virtuales y compilados de Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Variables de entorno y secretos locales
+.env
+.env.local
+.env.*.local
+
+# Cachés de herramientas de calidad y pruebas
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+
+# Respaldos automáticos, Excel operativos con datos reales y archivos temporales
+Suministros_Vacios/_respaldos/
+Suministros_Vacios/~$*
+Suministros_Vacios/*.xls
+Suministros_Vacios/*.xlsx
+src/suministros_app/infrastructure/excel/assets/logo_hvq.png
+*.bak
+*.tmp
+~$*.xls
+~$*.xlsx
+
+# Archivos del sistema operativo, IDE y configuración de agentes
+.DS_Store
+Thumbs.db
+*.log
+AGENTS.md
+.antigravity/
+.agent/
+.vscode/

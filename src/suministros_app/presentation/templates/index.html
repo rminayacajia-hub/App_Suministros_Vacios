@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Registro de Suministros Vacíos — HVQ</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">SV</div>
+        <div>
+          <h1>Registro de Suministros Vacíos</h1>
+          <p class="subtitle">Lectura local individual o por lotes (50+ fotos) y actualización fiel en Excel HVQ</p>
+        </div>
+      </div>
+      <div class="topbar-meta">
+        <span class="pill pill-local" data-testid="badge-modo">Modo Local 100% Offline</span>
+        <span class="version-tag">v{{ version }}</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Datalist global de PNs HVQ -->
+    <datalist id="catalogo-pn-datalist"></datalist>
+
+    <!-- Barra de selección de archivo Excel -->
+    <section class="card card-excel-bar" aria-label="Archivo Excel destino">
+      <div class="excel-bar-left">
+        <label for="selector-archivo-excel" class="field-label">Archivo Excel activo (<code>Suministros_Vacios/</code>)</label>
+        <div class="excel-select-row">
+          <select id="selector-archivo-excel" data-testid="selector-archivo-excel" aria-label="Seleccionar archivo Excel">
+            <option value="">Cargando archivos...</option>
+          </select>
+          <button
+            type="button"
+            id="btn-crear-hoy"
+            class="btn btn-primary"
+            title="Crea o selecciona {{ nombre_archivo_hoy }}"
+            data-testid="btn-crear-hoy"
+          >
+            Usar / Crear archivo de hoy
+          </button>
+          <button type="button" id="btn-recargar-archivos" class="btn btn-secondary" data-testid="btn-recargar-archivos">
+            Actualizar
+          </button>
+        </div>
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box">
+          <span class="kpi-label">Filas ocupadas</span>
+          <strong class="kpi-value" id="kpi-ocupadas" data-testid="kpi-ocupadas">—</strong>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Filas libres</span>
+          <strong class="kpi-value kpi-accent" id="kpi-libres" data-testid="kpi-libres">—</strong>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Fila de totales</span>
+          <strong class="kpi-value" id="kpi-fila-total" data-testid="kpi-fila-total">—</strong>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Total unidades</span>
+          <strong class="kpi-value kpi-success" id="kpi-total" data-testid="kpi-total">—</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- Banner de estado / retroalimentación -->
+    <div id="banner-estado" class="banner oculto" role="status" aria-live="polite" data-testid="banner-estado"></div>
+
+    <!-- Grilla principal: Carga de foto(s) + Formulario rápido individual -->
+    <div class="workspace-grid">
+      <!-- Panel Izquierdo: Fotografía(s) -->
+      <section class="card" aria-labelledby="titulo-foto">
+        <div class="card-header">
+          <h2 id="titulo-foto">1. Cargar fotografía o lote (1 a 50+ fotos)</h2>
+          <span class="hint">JPG, PNG o WEBP · Máx. {{ max_upload_mb }} MB c/u</span>
+        </div>
+
+        <div
+          id="zona-drop-imagen"
+          class="dropzone"
+          tabindex="0"
+          role="button"
+          aria-label="Arrastra y suelta una o varias fotografías o haz clic para seleccionar"
+          data-testid="zona-drop-imagen"
+        >
+          <input
+            type="file"
+            id="input-imagen"
+            accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+            multiple
+            class="sr-only"
+            data-testid="input-imagen"
+          />
+          <div id="dropzone-placeholder" class="dropzone-placeholder">
+            <div class="dropzone-icon" aria-hidden="true">📷</div>
+            <p class="dropzone-title">Arrastra y suelta 1 o hasta 50+ fotos aquí</p>
+            <p class="dropzone-sub">Con 1 foto se analiza al instante; con varias se abre la cola de lote</p>
+          </div>
+          <img
+            id="preview-imagen"
+            class="preview-imagen oculto"
+            alt="Vista previa de la fotografía cargada"
+            data-testid="preview-imagen"
+          />
+        </div>
+
+        <div class="photo-actions">
+          <div class="photo-actions-left">
+            <button type="button" id="btn-seleccionar-foto" class="btn btn-secondary">
+              Elegir foto(s)
+            </button>
+            <button
+              type="button"
+              id="btn-limpiar-foto"
+              class="btn btn-danger-ghost"
+              disabled
+              data-testid="btn-limpiar-foto"
+            >
+              Limpiar foto
+            </button>
+          </div>
+          <button type="button" id="btn-escanear" class="btn btn-primary" disabled data-testid="btn-escanear">
+            Analizar etiqueta
+          </button>
+        </div>
+      </section>
+
+      <!-- Panel Derecho: Resultado individual y registro rápido -->
+      <section class="card" aria-labelledby="titulo-registro" data-testid="panel-extraccion">
+        <div class="card-header">
+          <h2 id="titulo-registro">2. Validación y registro individual en hoja SP</h2>
+          <div class="badges-extraccion">
+            <span id="badge-metodo" class="pill pill-neutral oculto" data-testid="badge-metodo"></span>
+            <span id="badge-confianza" class="pill pill-neutral oculto" data-testid="badge-confianza"></span>
+          </div>
+        </div>
+
+        <div id="alerta-extraccion" class="inline-alert oculto" data-testid="alerta-extraccion"></div>
+
+        <div id="bloque-candidatos" class="candidatos-box oculto">
+          <span class="field-label">Candidatos detectados (haz clic para seleccionar):</span>
+          <div id="lista-candidatos" class="candidatos-list" data-testid="lista-candidatos"></div>
+        </div>
+
+        <form id="form-registro" class="registro-form" novalidate>
+          <div class="form-group">
+            <label for="input-serial" class="field-label">SERIAL (Columna H) *</label>
+            <input
+              type="text"
+              id="input-serial"
+              name="serial"
+              maxlength="64"
+              autocomplete="off"
+              placeholder="Ej. CAB250972E8E"
+              required
+              data-testid="input-serial"
+            />
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="select-tipo-producto" class="field-label">TIPO DE PRODUCTO (Columna I)</label>
+              <select id="select-tipo-producto" name="tipo_producto" data-testid="select-tipo-producto">
+                <option value="">(Sin especificar)</option>
+                {% for tipo in tipos_suministro %}
+                <option value="{{ tipo }}">{{ tipo }}</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="input-pn" class="field-label">PN — Part Number (Columna J)</label>
+              <input
+                type="text"
+                id="input-pn"
+                name="pn"
+                list="catalogo-pn-datalist"
+                maxlength="40"
+                autocomplete="off"
+                placeholder="Ej. 78C4UK0"
+                data-testid="input-pn"
+              />
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="input-cantidad" class="field-label">CANT (Columna K) *</label>
+              <input
+                type="number"
+                id="input-cantidad"
+                name="cantidad"
+                min="1"
+                max="999"
+                value="1"
+                required
+                data-testid="input-cantidad"
+              />
+            </div>
+            <div class="form-group form-actions-align">
+              <button type="submit" id="btn-registrar" class="btn btn-success btn-block" data-testid="btn-registrar">
+                Registrar en Excel
+              </button>
+            </div>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <!-- Panel de Procesamiento por Lotes (50+ fotos) -->
+    <section id="panel-lote" class="card oculto" aria-labelledby="titulo-lote" data-testid="panel-lote">
+      <div class="card-header">
+        <div>
+          <h2 id="titulo-lote">Cola de escaneo y revisión por lote</h2>
+          <p class="hint" id="subtitulo-lote">Revisa o ajusta los seriales detectados antes de escribir todo el lote en una sola operación.</p>
+        </div>
+        <div class="lote-header-actions">
+          <button type="button" id="btn-limpiar-lote" class="btn btn-secondary" data-testid="btn-limpiar-lote">
+            Limpiar lote
+          </button>
+          <button type="button" id="btn-registrar-lote" class="btn btn-success" disabled data-testid="btn-registrar-lote">
+            Registrar lote en Excel (0)
+          </button>
+        </div>
+      </div>
+
+      <!-- Barra de progreso de escaneo concurrente -->
+      <div id="barra-progreso-lote" class="progreso-box oculto" data-testid="barra-progreso-lote">
+        <div class="progreso-top">
+          <span id="texto-progreso-lote" data-testid="texto-progreso-lote">Escaneando 0 / 0...</span>
+          <span id="pct-progreso-lote">0%</span>
+        </div>
+        <div class="progreso-track">
+          <div id="relleno-progreso-lote" class="progreso-fill" data-testid="relleno-progreso-lote"></div>
+        </div>
+      </div>
+
+      <!-- Controles masivos del lote -->
+      <div class="lote-toolbar">
+        <div class="lote-toolbar-group">
+          <label for="select-lote-tipo-masivo" class="field-label">Aplicar tipo a todo el lote</label>
+          <select id="select-lote-tipo-masivo" data-testid="select-lote-tipo-masivo">
+            <option value="">(No cambiar)</option>
+            {% for tipo in tipos_suministro %}
+            <option value="{{ tipo }}">{{ tipo }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="lote-toolbar-group">
+          <label for="input-lote-pn-masivo" class="field-label">Aplicar PN a todo el lote</label>
+          <input
+            type="text"
+            id="input-lote-pn-masivo"
+            list="catalogo-pn-datalist"
+            maxlength="40"
+            autocomplete="off"
+            placeholder="Ej. 78C4UK0"
+            data-testid="input-lote-pn-masivo"
+          />
+        </div>
+        <div class="lote-toolbar-actions">
+          <button type="button" id="btn-aplicar-masivo" class="btn btn-secondary" data-testid="btn-aplicar-masivo">
+            Aplicar a todos
+          </button>
+        </div>
+        <label class="checkbox-inline" for="chk-omitir-duplicados">
+          <input type="checkbox" id="chk-omitir-duplicados" checked data-testid="chk-omitir-duplicados" />
+          <span>Omitir duplicados automáticamente</span>
+        </label>
+      </div>
+
+      <!-- Resumen tras registrar lote -->
+      <div id="resumen-lote" class="resumen-lote oculto" data-testid="resumen-lote"></div>
+
+      <!-- Tabla con scroll limpio de ítems del lote -->
+      <div class="table-wrapper lote-table-scroll">
+        <table class="data-table" id="tabla-lote" data-testid="tabla-lote">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Foto</th>
+              <th>SERIAL (H) *</th>
+              <th>TIPO DE PRODUCTO (I)</th>
+              <th>PN (J)</th>
+              <th>CANT (K)</th>
+              <th>Estado</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-lote-body" data-testid="tabla-lote-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tabla en vivo de la hoja SP -->
+    <section class="card" aria-labelledby="titulo-tabla">
+      <div class="card-header">
+        <div>
+          <h2 id="titulo-tabla">3. Registros actuales en la hoja <code>SP</code></h2>
+          <p class="hint" id="subtitulo-tabla">Selecciona un archivo para visualizar sus filas en tiempo real.</p>
+        </div>
+        <div class="sp-header-actions">
+          <span id="badge-nueva-fila" class="pill pill-success oculto" data-testid="badge-nueva-fila">
+            Nueva fila insertada automáticamente
+          </span>
+          <button
+            type="button"
+            id="btn-limpiar-sp"
+            class="btn btn-danger-ghost"
+            data-testid="btn-limpiar-sp"
+          >
+            Limpiar hoja SP
+          </button>
+        </div>
+      </div>
+
+      <div class="table-wrapper">
+        <table class="data-table" id="tabla-sp" data-testid="tabla-sp">
+          <thead>
+            <tr>
+              <th>Fila</th>
+              <th>Fecha</th>
+              <th>SP</th>
+              <th>SERIAL (H)</th>
+              <th>TIPO DE PRODUCTO (I)</th>
+              <th>PN (J)</th>
+              <th class="text-right">CANT (K)</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-sp-body" data-testid="tabla-sp-body">
+            <tr>
+              <td colspan="8" class="empty-cell">Cargando registros de la hoja SP...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal de confirmación para serial duplicado (HTTP 409) -->
+  <div id="modal-duplicado" class="modal-backdrop oculto" role="dialog" aria-modal="true" aria-labelledby="modal-duplicado-titulo" data-testid="modal-duplicado">
+    <div class="modal-card">
+      <h3 id="modal-duplicado-titulo">Serial duplicado detectado</h3>
+      <p id="modal-duplicado-mensaje" data-testid="modal-duplicado-mensaje"></p>
+      <p class="modal-sub">¿Deseas registrar este número de serie de todas formas en la siguiente fila disponible?</p>
+      <div class="modal-actions">
+        <button type="button" id="btn-cancelar-duplicado" class="btn btn-secondary" data-testid="btn-cancelar-duplicado">
+          Cancelar
+        </button>
+        <button type="button" id="btn-confirmar-duplicado" class="btn btn-warning" data-testid="btn-confirmar-duplicado">
+          Sí, registrar igualmente
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de confirmación para limpiar hoja SP -->
+  <div id="modal-limpiar-sp" class="modal-backdrop oculto" role="dialog" aria-modal="true" aria-labelledby="modal-limpiar-sp-titulo" data-testid="modal-limpiar-sp">
+    <div class="modal-card">
+      <h3 id="modal-limpiar-sp-titulo">Confirmar limpieza de la hoja SP</h3>
+      <p id="modal-limpiar-sp-mensaje" data-testid="modal-limpiar-sp-mensaje"></p>
+      <p class="modal-sub">Se guardará un respaldo automático previo en <code>_respaldos/</code> antes de limpiar <code>H9:K16</code> y eliminar filas adicionales.</p>
+      <div class="modal-actions">
+        <button type="button" id="btn-cancelar-limpiar-sp" class="btn btn-secondary" data-testid="btn-cancelar-limpiar-sp">
+          Cancelar
+        </button>
+        <button type="button" id="btn-confirmar-limpiar-sp" class="btn btn-warning" data-testid="btn-confirmar-limpiar-sp">
+          Sí, limpiar hoja SP
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Lightbox para ampliar fotos del lote -->
+  <div id="modal-visor-foto" class="modal-backdrop oculto" role="dialog" aria-modal="true" aria-labelledby="visor-foto-titulo" data-testid="modal-visor-foto">
+    <div class="lightbox-card">
+      <div class="lightbox-header">
+        <h3 id="visor-foto-titulo" data-testid="visor-foto-titulo">Vista previa</h3>
+        <button type="button" id="btn-visor-cerrar" class="btn btn-secondary" data-testid="btn-visor-cerrar">
+          Cerrar
+        </button>
+      </div>
+      <div class="lightbox-body">
+        <img id="visor-foto-imagen" class="lightbox-img" alt="Vista ampliada de la foto del lote" data-testid="visor-foto-imagen" />
+      </div>
+      <div class="lightbox-footer">
+        <button type="button" id="btn-visor-anterior" class="btn btn-secondary" data-testid="btn-visor-anterior">
+          ← Anterior
+        </button>
+        <span id="visor-foto-contador" class="hint" data-testid="visor-foto-contador"></span>
+        <button type="button" id="btn-visor-siguiente" class="btn btn-secondary" data-testid="btn-visor-siguiente">
+          Siguiente →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
