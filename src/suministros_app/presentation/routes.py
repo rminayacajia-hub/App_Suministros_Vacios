@@ -17,6 +17,7 @@ from suministros_app.application.registrar_suministro import RegistrarSuministro
 from suministros_app.config import Settings
 from suministros_app.domain.catalogo_pn import listar_catalogo_pn
 from suministros_app.domain.entities import ItemLoteRegistro, SolicitudRegistro, TipoSuministro
+from suministros_app.domain.lector_hid import interpretar_lectura_hid
 from suministros_app.infrastructure.excel.generador_plantilla import (
     asegurar_archivo_hoy,
     nombre_archivo_hoy,
@@ -29,9 +30,11 @@ from suministros_app.presentation.schemas import (
     HealthResponse,
     ListaArchivosResponse,
     ResultadoExtraccionResponse,
+    ResultadoLecturaHidResponse,
     ResultadoLimpiarRegistrosResponse,
     ResultadoRegistroLoteResponse,
     ResultadoRegistroResponse,
+    SolicitudLecturaHidRequest,
     SolicitudLimpiarRegistrosRequest,
     SolicitudRegistroLoteRequest,
     SolicitudRegistroRequest,
@@ -220,3 +223,19 @@ def limpiar_registros_sp(
             "Se creó respaldo automático previo."
         ),
     )
+
+
+@router.post(
+    "/api/v1/lector/interpretar",
+    response_model=ResultadoLecturaHidResponse,
+    tags=["Lector HID"],
+)
+def interpretar_lectura_pistola(
+    payload: SolicitudLecturaHidRequest,
+) -> ResultadoLecturaHidResponse:
+    """Normaliza y valida una lectura cruda enviada por pistola USB/Bluetooth HID."""
+    resultado = interpretar_lectura_hid(
+        payload.lectura,
+        modo_esperado=payload.modo_esperado,
+    )
+    return ResultadoLecturaHidResponse.desde_entidad(resultado)

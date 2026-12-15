@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from suministros_app.domain.entities import (
@@ -14,6 +16,7 @@ from suministros_app.domain.entities import (
     ResultadoRegistroLote,
     TipoSuministro,
 )
+from suministros_app.domain.lector_hid import ResultadoLecturaHid
 
 
 class HealthResponse(BaseModel):
@@ -326,3 +329,43 @@ class ResultadoLimpiarRegistrosResponse(BaseModel):
     estado: EstadoHojaSPResponse
     ruta_respaldo: str
     mensaje: str
+
+
+class SolicitudLecturaHidRequest(BaseModel):
+    """Payload JSON con la lectura cruda capturada desde una pistola HID."""
+
+    lectura: str = Field(
+        ...,
+        min_length=1,
+        max_length=128,
+        description="Cadena cruda enviada por el lector de código de barras (pistola HID).",
+    )
+    modo_esperado: Literal["serial", "pn"] = Field(
+        default="serial",
+        description="Tipo de dato esperado en la lectura ('serial' o 'pn').",
+    )
+
+
+class ResultadoLecturaHidResponse(BaseModel):
+    """Resultado normalizado y validado de una lectura proveniente de pistola HID."""
+
+    valor_crudo: str
+    serial: str | None = None
+    pn: str | None = None
+    tipo_sugerido: TipoSuministro | None = None
+    prefijo_limpiado: str | None = None
+    es_pn: bool = False
+    mensaje: str
+
+    @classmethod
+    def desde_entidad(cls, entidad: ResultadoLecturaHid) -> ResultadoLecturaHidResponse:
+        """Convierte una entidad `ResultadoLecturaHid` a DTO de respuesta."""
+        return cls(
+            valor_crudo=entidad.valor_crudo,
+            serial=entidad.serial,
+            pn=entidad.pn,
+            tipo_sugerido=entidad.tipo_sugerido,
+            prefijo_limpiado=entidad.prefijo_limpiado,
+            es_pn=entidad.es_pn,
+            mensaje=entidad.mensaje,
+        )
