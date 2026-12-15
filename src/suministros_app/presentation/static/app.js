@@ -11,6 +11,7 @@
     ultimaFilaEscrita: null,
     solicitudPendienteDuplicado: null,
     catalogoPn: new Map(),
+    serialesEnSp: new Map(),
     lote: [],
     loteIdSeq: 1,
     escaneandoLote: false,
@@ -109,6 +110,17 @@
   }
 
   function actualizarTarjetasKpiYTabla(data) {
+    estado.serialesEnSp.clear();
+    if (Array.isArray(data.filas)) {
+      data.filas.forEach((fila) => {
+        if (fila.serial && String(fila.serial).trim()) {
+          estado.serialesEnSp.set(
+            String(fila.serial).trim().toUpperCase(),
+            fila.numero_fila
+          );
+        }
+      });
+    }
     els.kpiOcupadas.textContent = String(data.filas_ocupadas);
     els.kpiLibres.textContent = String(data.filas_libres);
     els.kpiFilaTotal.textContent = `Fila ${data.fila_total}`;
@@ -505,16 +517,39 @@
 
   /* ==================== VISOR LIGHTBOX DE FOTOS DEL LOTE ==================== */
 
+  function obtenerIndicesConFoto() {
+    const indices = [];
+    estado.lote.forEach((item, idx) => {
+      if (item && item.previewUrl) {
+        indices.push(idx);
+      }
+    });
+    return indices;
+  }
+
   function abrirVisorFoto(indice) {
     if (indice < 0 || indice >= estado.lote.length) return;
+    if (!estado.lote[indice] || !estado.lote[indice].previewUrl) return;
     estado.visorIndice = indice;
     actualizarContenidoVisorFoto();
     els.modalVisorFoto.classList.remove("oculto");
   }
 
+  function navegarVisorFoto(delta) {
+    const indicesConFoto = obtenerIndicesConFoto();
+    const posActual = indicesConFoto.indexOf(estado.visorIndice);
+    if (posActual === -1) return;
+    const nuevaPos = posActual + delta;
+    if (nuevaPos >= 0 && nuevaPos < indicesConFoto.length) {
+      estado.visorIndice = indicesConFoto[nuevaPos];
+      actualizarContenidoVisorFoto();
+    }
+  }
+
   function actualizarContenidoVisorFoto() {
-    const total = estado.lote.length;
-    if (total === 0 || estado.visorIndice < 0 || estado.visorIndice >= total) {
+    const indicesConFoto = obtenerIndicesConFoto();
+    const posFoto = indicesConFoto.indexOf(estado.visorIndice);
+    if (indicesConFoto.length === 0 || posFoto === -1) {
       cerrarVisorFoto();
       return;
     }
@@ -523,9 +558,9 @@
     els.visorFotoTitulo.textContent = `#${estado.visorIndice + 1} — ${item.nombreArchivo}${serialTxt}`;
     els.visorFotoImagen.src = item.previewUrl;
     els.visorFotoImagen.alt = item.nombreArchivo;
-    els.visorFotoContador.textContent = `Foto ${estado.visorIndice + 1} de ${total}`;
-    els.btnVisorAnterior.disabled = estado.visorIndice <= 0;
-    els.btnVisorSiguiente.disabled = estado.visorIndice >= total - 1;
+    els.visorFotoContador.textContent = `Foto ${posFoto + 1} de ${indicesConFoto.length}`;
+    els.btnVisorAnterior.disabled = posFoto <= 0;
+    els.btnVisorSiguiente.disabled = posFoto >= indicesConFoto.length - 1;
   }
 
   function cerrarVisorFoto() {
@@ -699,23 +734,32 @@
       tdNum.textContent = String(idx + 1);
       tr.appendChild(tdNum);
 
-      // Miniatura foto clicable (abre Lightbox)
+      // Miniatura foto clicable (abre Lightbox) o insignia Pistola si no tiene foto
       const tdFoto = document.createElement("td");
-      const img = document.createElement("img");
-      img.src = item.previewUrl;
-      img.alt = item.nombreArchivo;
-      img.title = "Clic para ampliar foto";
-      img.className = "thumb-lote";
-      img.setAttribute("role", "button");
-      img.tabIndex = 0;
-      img.addEventListener("click", () => abrirVisorFoto(idx));
-      img.addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter" || ev.key === " ") {
-          ev.preventDefault();
-          abrirVisorFoto(idx);
-        }
-      });
-      tdFoto.appendChild(img);
+      if (item.previewUrl) {
+        const img = document.createElement("img");
+        img.src = item.previewUrl;
+        img.alt = item.nombreArchivo;
+        img.title = "Clic para ampliar foto";
+        img.className = "thumb-lote";
+        img.setAttribute("role", "button");
+        img.tabIndex = 0;
+        img.addEventListener("click", () => abrirVisorFoto(idx));
+        img.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            abrirVisorFoto(idx);
+          }
+        });
+        tdFoto.appendChild(img);
+      } else {
+        const insignia = document.createElement("span");
+        insignia.className = "badge-origen-pistola";
+        insignia.setAttribute("data-testid", "badge-origen-pistola");
+        insignia.textContent = "Pistola";
+        insignia.title = "Capturado con pistola lectora de código de barras (HID)";
+        tdFoto.appendChild(insignia);
+      }
       tr.appendChild(tdFoto);
 
       // SERIAL editable
@@ -765,15 +809,17 @@
       inpPn.setAttribute("list", "catalogo-pn-datalist");
       inpPn.maxLength = 40;
       inpPn.value = item.pn;
-      inpPn.placeholder = "Ej. 78C4UK0";
-      inpPn.addEventListener("input", () => {
+      inpPn.placeholder = "Ej. 56F4H00";
+      const sincronizarPnFila = () => {
         item.pn = inpPn.value.trim().toUpperCase();
         const tipoInferido = inferirTipoPorPnLocal(item.pn);
         if (tipoInferido) {
           item.tipoProducto = tipoInferido;
           selTipo.value = tipoInferido;
         }
-      });
+      };
+      inpPn.addEventListener("input", sincronizarPnFila);
+      inpPn.addEventListener("change", sincronizarPnFila);
       tdPn.appendChild(inpPn);
       tr.appendChild(tdPn);
 
@@ -804,7 +850,9 @@
       btnEliminar.className = "btn btn-danger-ghost";
       btnEliminar.textContent = "Quitar";
       btnEliminar.addEventListener("click", () => {
-        URL.revokeObjectURL(item.previewUrl);
+        if (item.previewUrl) {
+          URL.revokeObjectURL(item.previewUrl);
+        }
         estado.lote = estado.lote.filter((x) => x.id !== item.id);
         renderizarTablaLote();
       });
@@ -843,10 +891,35 @@
   }
 
   function limpiarLote() {
-    estado.lote.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+    estado.lote.forEach((item) => {
+      if (item.previewUrl) {
+        URL.revokeObjectURL(item.previewUrl);
+      }
+    });
     estado.lote = [];
     els.resumenLote.classList.add("oculto");
     els.barraProgresoLote.classList.add("oculto");
+    renderizarTablaLote();
+  }
+
+  function agregarItemDesdePistola({ serial, tipoProducto, pn, cantidad, detalle }) {
+    els.resumenLote.classList.add("oculto");
+    els.panelLote.classList.remove("oculto");
+
+    estado.lote.push({
+      id: estado.loteIdSeq++,
+      origen: "pistola",
+      file: null,
+      nombreArchivo: "Pistola HID",
+      previewUrl: null,
+      serial,
+      tipoProducto: tipoProducto || "",
+      pn: pn || "",
+      cantidad: Math.max(1, Number.parseInt(cantidad, 10) || 1),
+      estado: "listo",
+      detalle: detalle || "Pistola HID",
+    });
+
     renderizarTablaLote();
   }
 
@@ -1031,19 +1104,23 @@
   });
   els.btnConfirmarLimpiarSp.addEventListener("click", () => confirmarLimpiarHojaSp());
 
-  els.inputPn.addEventListener("input", () => {
+  const sincronizarTipoIndividual = () => {
     const tipo = inferirTipoPorPnLocal(els.inputPn.value);
     if (tipo) {
       els.selectTipo.value = tipo;
     }
-  });
+  };
+  els.inputPn.addEventListener("input", sincronizarTipoIndividual);
+  els.inputPn.addEventListener("change", sincronizarTipoIndividual);
 
-  els.inputLotePnMasivo.addEventListener("input", () => {
+  const sincronizarTipoMasivo = () => {
     const tipo = inferirTipoPorPnLocal(els.inputLotePnMasivo.value);
     if (tipo) {
       els.selectLoteTipoMasivo.value = tipo;
     }
-  });
+  };
+  els.inputLotePnMasivo.addEventListener("input", sincronizarTipoMasivo);
+  els.inputLotePnMasivo.addEventListener("change", sincronizarTipoMasivo);
 
   els.btnSeleccionarFoto.addEventListener("click", () => els.inputImagen.click());
   els.btnLimpiarFoto.addEventListener("click", () => {
@@ -1110,18 +1187,8 @@
 
   // Eventos del visor Lightbox
   els.btnVisorCerrar.addEventListener("click", () => cerrarVisorFoto());
-  els.btnVisorAnterior.addEventListener("click", () => {
-    if (estado.visorIndice > 0) {
-      estado.visorIndice--;
-      actualizarContenidoVisorFoto();
-    }
-  });
-  els.btnVisorSiguiente.addEventListener("click", () => {
-    if (estado.visorIndice < estado.lote.length - 1) {
-      estado.visorIndice++;
-      actualizarContenidoVisorFoto();
-    }
-  });
+  els.btnVisorAnterior.addEventListener("click", () => navegarVisorFoto(-1));
+  els.btnVisorSiguiente.addEventListener("click", () => navegarVisorFoto(1));
   els.modalVisorFoto.addEventListener("click", (ev) => {
     if (ev.target === els.modalVisorFoto) {
       cerrarVisorFoto();
@@ -1137,15 +1204,54 @@
         els.modalDuplicado.classList.add("oculto");
       }
     } else if (!els.modalVisorFoto.classList.contains("oculto")) {
-      if (ev.key === "ArrowLeft" && estado.visorIndice > 0) {
-        estado.visorIndice--;
-        actualizarContenidoVisorFoto();
-      } else if (ev.key === "ArrowRight" && estado.visorIndice < estado.lote.length - 1) {
-        estado.visorIndice++;
-        actualizarContenidoVisorFoto();
+      if (ev.key === "ArrowLeft") {
+        navegarVisorFoto(-1);
+      } else if (ev.key === "ArrowRight") {
+        navegarVisorFoto(1);
       }
     }
   });
+
+  // Puente limpio para el módulo de pistola lectora HID (SRP)
+  const appBridge = {
+    obtenerArchivoExcel: () => estado.archivoExcel,
+    inferirTipoPorPn: (pn) => inferirTipoPorPnLocal(pn),
+    existeSerialEnCola: (serial) => {
+      const clave = String(serial || "").trim().toUpperCase();
+      return estado.lote.some((it) => it.serial.trim().toUpperCase() === clave);
+    },
+    obtenerFilaSerialEnSp: (serial) => {
+      const clave = String(serial || "").trim().toUpperCase();
+      return estado.serialesEnSp.has(clave) ? estado.serialesEnSp.get(clave) : null;
+    },
+    agregarItemDesdePistola,
+    registrarEnSpLocal: (serial, fila) => {
+      const clave = String(serial || "").trim().toUpperCase();
+      if (clave) {
+        estado.serialesEnSp.set(clave, fila);
+      }
+    },
+    recargarHojaSp: async (ultimaFilaEscrita, filaCreada) => {
+      estado.ultimaFilaEscrita = ultimaFilaEscrita;
+      if (filaCreada) {
+        els.badgeNuevaFila.classList.remove("oculto");
+      }
+      if (estado.archivoExcel) {
+        await cargarEstadoHojaSP(estado.archivoExcel);
+      }
+    },
+    mostrarBanner,
+    fetchJsonSeguro,
+    hayModalAbierto: () =>
+      !els.modalDuplicado.classList.contains("oculto") ||
+      !els.modalLimpiarSp.classList.contains("oculto") ||
+      !els.modalVisorFoto.classList.contains("oculto"),
+  };
+
+  window.SuministrosAppBridge = appBridge;
+  if (window.LectorHidModule && typeof window.LectorHidModule.inicializar === "function") {
+    window.LectorHidModule.inicializar(appBridge);
+  }
 
   // Inicialización
   cargarCatalogoPn();

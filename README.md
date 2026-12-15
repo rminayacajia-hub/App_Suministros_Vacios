@@ -1,9 +1,15 @@
 # App Suministros Vacíos
 
-Aplicación web local en Python (**FastAPI**) para identificar el número de serie (`SERIAL`) de suministros de impresión (**Tóner**, **Unidad de imagen** y **Fusor**) a partir de fotografías individuales o en lotes de 50+ imágenes, y registrarlos automáticamente en Excel (`.xlsx`) conservando formato, bordes, encabezados y fórmulas de totales `=SUM(...)`.
+Aplicación web local en Python (**FastAPI**) para identificar el número de serie (`SERIAL`) de suministros de impresión (**Tóner**, **Unidad de imagen** y **Fusor**) mediante **fotografías** (individuales o en lotes de 50+ imágenes) o **pistola lectora de códigos de barras HID (USB / Bluetooth)**, y registrarlos automáticamente en Excel (`.xlsx`) conservando formato, bordes, encabezados y fórmulas de totales `=SUM(...)`.
 
 ## Características principales
-- **Reconocimiento 100% local:** lectura de códigos de barras 1D/2D (`zxing-cpp` + `OpenCV`) y OCR (`Tesseract 5.5` vía `pytesseract`), incluyendo limpieza automática de prefijos ANSI `(S)` / `S`.
+- **Modo Pistola Lectora HID (USB / Bluetooth):**
+  - **Captura global sin foco** (escanea desde cualquier punto de la pantalla) y auto-reenfoque automático, protegiendo campos de texto activos.
+  - Limpieza automática de prefijos ANSI `(S)` / `S` y validación de seriales en servidor y cliente.
+  - **Modo 2 pasos opcional** (escaneo secuencial de `PN` + `SERIAL`) y **Auto-guardar opcional** directamente en Excel.
+  - Retroalimentación sonora diferenciada (Web Audio API) para lecturas exitosas, duplicados y errores.
+- **Autocompletado `PN -> TIPO DE PRODUCTO`:** catálogo integrado de **7 números de parte (PN)** exactos con lista desplegable (`datalist`) y clasificación automática del tipo de suministro.
+- **Reconocimiento 100% local por fotografía:** lectura de códigos de barras 1D/2D (`zxing-cpp` + `OpenCV`) y OCR (`Tesseract 5.5` vía `pytesseract`), incluyendo limpieza automática de prefijos ANSI `(S)` / `S`.
 - **Carga individual y por lotes (50+ fotos):** cola concurrente con barra de progreso, tabla de revisión editable, visor ampliado (*Lightbox*) de cada fotografía y registro masivo en una sola escritura.
 - **Gestión segura de Excel (`.xlsx`):**
   - Generación automática del archivo diario `Suministros_Vacios_HVQ_DD-MM-YYYY.xlsx`.

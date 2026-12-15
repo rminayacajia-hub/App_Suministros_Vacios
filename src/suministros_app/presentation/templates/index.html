@@ -72,8 +72,30 @@
     <!-- Banner de estado / retroalimentación -->
     <div id="banner-estado" class="banner oculto" role="status" aria-live="polite" data-testid="banner-estado"></div>
 
+    <!-- Conmutador de modo: Fotografías vs. Pistola Lectora HID -->
+    <nav class="modo-tabs" aria-label="Modo de captura de suministros">
+      <button
+        type="button"
+        id="tab-modo-fotos"
+        class="modo-tab activo"
+        aria-pressed="true"
+        data-testid="tab-modo-fotos"
+      >
+        Modo Fotografías
+      </button>
+      <button
+        type="button"
+        id="tab-modo-lector"
+        class="modo-tab"
+        aria-pressed="false"
+        data-testid="tab-modo-lector"
+      >
+        Modo Pistola Lectora
+      </button>
+    </nav>
+
     <!-- Grilla principal: Carga de foto(s) + Formulario rápido individual -->
-    <div class="workspace-grid">
+    <div id="panel-modo-fotos" class="workspace-grid" data-testid="panel-modo-fotos">
       <!-- Panel Izquierdo: Fotografía(s) -->
       <section class="card" aria-labelledby="titulo-foto">
         <div class="card-header">
@@ -183,7 +205,7 @@
                 list="catalogo-pn-datalist"
                 maxlength="40"
                 autocomplete="off"
-                placeholder="Ej. 78C4UK0"
+                placeholder="Ej. 56F4H00"
                 data-testid="input-pn"
               />
             </div>
@@ -212,6 +234,168 @@
         </form>
       </section>
     </div>
+
+    <!-- Panel de Modo Pistola Lectora (USB / Bluetooth HID) -->
+    <section
+      id="panel-lector-hid"
+      class="card oculto"
+      aria-labelledby="titulo-lector-hid"
+      data-testid="panel-lector-hid"
+    >
+      <div class="card-header">
+        <div>
+          <h2 id="titulo-lector-hid">Modo Pistola Lectora (USB / Bluetooth HID)</h2>
+          <p class="hint">
+            Escanea códigos de barras en ráfaga (sufijo <code>Enter</code> o <code>Tab</code>) sin tomar fotografías. Limpia prefijos ANSI <code>(S)</code>/<code>S</code> y <code>1P</code>/<code>(P)</code> automáticamente.
+          </p>
+        </div>
+        <div class="lector-header-controls">
+          <button
+            type="button"
+            id="badge-foco-lector"
+            class="lector-foco-badge lector-foco-activo"
+            title="Haz clic para enfocar directamente el campo del lector"
+            data-testid="badge-foco-lector"
+          >
+            Lector activo · Listo para escanear
+          </button>
+          <button
+            type="button"
+            id="btn-toggle-sonido"
+            class="btn btn-secondary btn-sm lector-btn-sonido-on"
+            aria-pressed="true"
+            data-testid="btn-toggle-sonido"
+          >
+            Sonido beep: Activo
+          </button>
+        </div>
+      </div>
+
+      <!-- Contexto del grupo actual -->
+      <div class="lector-contexto-grid">
+        <div class="form-group">
+          <label for="select-lector-tipo" class="field-label">TIPO DE PRODUCTO (Grupo actual)</label>
+          <select id="select-lector-tipo" data-testid="select-lector-tipo">
+            <option value="">(Sin especificar)</option>
+            {% for tipo in tipos_suministro %}
+            <option value="{{ tipo }}">{{ tipo }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="input-lector-pn" class="field-label">PN — Part Number opcional (puedes escanearlo aquí)</label>
+          <input
+            type="text"
+            id="input-lector-pn"
+            list="catalogo-pn-datalist"
+            maxlength="40"
+            autocomplete="off"
+            placeholder="Ej. 56F4H00 (opcional)"
+            data-testid="input-lector-pn"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="input-lector-cantidad" class="field-label">CANT</label>
+          <input
+            type="number"
+            id="input-lector-cantidad"
+            min="1"
+            max="999"
+            value="1"
+            data-testid="input-lector-cantidad"
+          />
+        </div>
+      </div>
+
+      <!-- Interruptores de comportamiento del lector -->
+      <div class="lector-toggles-row">
+        <label class="checkbox-inline" for="chk-lector-dos-pasos">
+          <input type="checkbox" id="chk-lector-dos-pasos" data-testid="chk-lector-dos-pasos" />
+          <span>Modo 2 pasos (<code>PN</code> → <code>Serial</code>)</span>
+        </label>
+        <label class="checkbox-inline" for="chk-lector-autoguardar">
+          <input type="checkbox" id="chk-lector-autoguardar" data-testid="chk-lector-autoguardar" />
+          <span>Auto-guardar en Excel al escanear (cola secuencial FIFO)</span>
+        </label>
+      </div>
+
+      <!-- Campo principal de captura HID -->
+      <div class="lector-capture-box">
+        <div class="lector-paso-row">
+          <span
+            id="indicador-paso-lector"
+            class="lector-paso-pill lector-paso-serial"
+            data-testid="indicador-paso-lector"
+          >
+            Modo Solo Serial · Escanea el código de barras del SERIAL
+          </span>
+          <button
+            type="button"
+            id="btn-lector-reiniciar-paso"
+            class="btn btn-secondary btn-sm oculto"
+            data-testid="btn-lector-reiniciar-paso"
+          >
+            Volver a Paso 1 (PN)
+          </button>
+        </div>
+
+        <div class="lector-input-row">
+          <input
+            type="text"
+            id="input-lector-hid"
+            class="lector-input-principal"
+            maxlength="128"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Escanea el SERIAL con la pistola (Enter o Tab)..."
+            aria-label="Campo de lectura de pistola de código de barras"
+            data-testid="input-lector-hid"
+          />
+          <button
+            type="button"
+            id="btn-lector-procesar"
+            class="btn btn-primary"
+            data-testid="btn-lector-procesar"
+          >
+            Agregar lectura
+          </button>
+        </div>
+
+        <div
+          id="lector-ultima-lectura"
+          class="lector-feedback lector-feedback-info"
+          role="status"
+          aria-live="polite"
+          data-testid="lector-ultima-lectura"
+        >
+          Listo para recibir lecturas de pistola HID. Las lecturas válidas se agregan a la Cola de Revisión.
+        </div>
+
+        <div
+          id="lector-cola-fifo-estado"
+          class="lector-fifo-box oculto"
+          data-testid="lector-cola-fifo-estado"
+        ></div>
+      </div>
+
+      <!-- Contadores en vivo de la sesión con pistola -->
+      <div class="lector-stats-strip">
+        <div class="lector-stat-box">
+          <span class="kpi-label">Leídos válidos</span>
+          <strong class="kpi-value kpi-success" id="lector-contador-leidos" data-testid="lector-contador-leidos">0</strong>
+        </div>
+        <div class="lector-stat-box">
+          <span class="kpi-label">Duplicados bloqueados</span>
+          <strong class="kpi-value lector-stat-warning" id="lector-contador-duplicados" data-testid="lector-contador-duplicados">0</strong>
+        </div>
+        <div class="lector-stat-box lector-stat-wide">
+          <span class="kpi-label">Último serial leído</span>
+          <strong class="kpi-value lector-stat-serial" id="lector-ultimo-serial" data-testid="lector-ultimo-serial">—</strong>
+        </div>
+      </div>
+    </section>
 
     <!-- Panel de Procesamiento por Lotes (50+ fotos) -->
     <section id="panel-lote" class="card oculto" aria-labelledby="titulo-lote" data-testid="panel-lote">
@@ -260,7 +444,7 @@
             list="catalogo-pn-datalist"
             maxlength="40"
             autocomplete="off"
-            placeholder="Ej. 78C4UK0"
+            placeholder="Ej. 56F4H00"
             data-testid="input-lote-pn-masivo"
           />
         </div>
@@ -402,6 +586,7 @@
     </div>
   </div>
 
+  <script src="/static/lector_hid.js" defer></script>
   <script src="/static/app.js" defer></script>
 </body>
 </html>

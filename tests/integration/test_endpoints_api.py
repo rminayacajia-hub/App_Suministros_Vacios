@@ -151,11 +151,17 @@ class TestApiIntegracion:
         resp_cat = client.get("/api/v1/catalogo-pn")
         assert resp_cat.status_code == 200
         datos_cat = resp_cat.json()
-        assert datos_cat["total"] >= 20
+        assert datos_cat["total"] == 7
         mapa_cat = {item["pn"]: item["tipo_producto"] for item in datos_cat["items"]}
-        assert mapa_cat["78C4UK0"] == "Tóner"
-        assert mapa_cat["50F4U00"] == "Tóner"
-        assert mapa_cat["56F4U00"] == "Tóner"
+        assert mapa_cat == {
+            "56F4H00": "Tóner",
+            "58D4U00": "Tóner",
+            "66S4X00": "Tóner",
+            "50F4X00": "Tóner",
+            "50F0Z00": "Unidad de imagen",
+            "56F0Z00": "Unidad de imagen",
+            "66S0Z00": "Unidad de imagen",
+        }
 
         esperado = nombre_archivo_hoy(date.today())
         resp_hoy_1 = client.post("/api/v1/archivos/crear-hoy")

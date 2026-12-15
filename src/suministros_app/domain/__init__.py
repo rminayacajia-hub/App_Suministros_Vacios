@@ -28,6 +28,12 @@ from suministros_app.domain.exceptions import (
     RutaInvalidaError,
     SerialDuplicadoError,
 )
+from suministros_app.domain.lector_hid import (
+    ResultadoLecturaHid,
+    interpretar_lectura_hid,
+    normalizar_pn_hid,
+    normalizar_serial_hid,
+)
 from suministros_app.domain.ports import (
     IExtractorSuministro,
     IGestorRespaldos,
@@ -54,6 +60,7 @@ __all__ = [
     "ItemLoteRegistro",
     "ResultadoExtraccion",
     "ResultadoItemLote",
+    "ResultadoLecturaHid",
     "ResultadoRegistro",
     "ResultadoRegistroLote",
     "RutaInvalidaError",
@@ -61,5 +68,8 @@ __all__ = [
     "SolicitudRegistro",
     "TipoSuministro",
     "inferir_tipo_desde_pn",
+    "interpretar_lectura_hid",
     "listar_catalogo_pn",
+    "normalizar_pn_hid",
+    "normalizar_serial_hid",
 ]
