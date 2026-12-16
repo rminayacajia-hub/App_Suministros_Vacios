@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 import threading
+import tomllib
 from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -92,9 +93,13 @@ class TestVersionDinamica:
     """Valida lectura dinámica de versión desde metadatos del paquete y fallback seguro."""
 
     def test_obtener_version_paquete_devuelve_version_instalada(self) -> None:
+        pyproject_path = Path(__file__).resolve().parents[2] / "pyproject.toml"
+        version_pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))["project"][
+            "version"
+        ]
         version_actual = obtener_version_paquete()
 
-        assert version_actual == "0.2.0"
+        assert version_actual == version_pyproject
         assert suministros_app.__version__ == version_actual
 
     def test_obtener_version_paquete_usa_respaldo_si_no_existe_metadato(
