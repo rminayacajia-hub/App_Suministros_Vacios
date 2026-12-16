@@ -34,8 +34,9 @@ from suministros_app.infrastructure.security.validador_rutas import validar_ruta
 from suministros_app.infrastructure.vision.extractor_compuesto import ExtractorCompuestoSuministro
 from suministros_app.infrastructure.vision.extractor_local import ExtractorLocalBarcodeOcr
 from suministros_app.presentation.routes import router
+from suministros_app.runtime_paths import resolver_recurso_interno
 
-DIRECTORIO_STATIC = Path(__file__).resolve().parent / "static"
+DIRECTORIO_STATIC: Path = resolver_recurso_interno("presentation", "static")
 logger = logging.getLogger(__name__)
 
 
@@ -173,8 +174,9 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
         repositorio_factory=repositorio_factory,
     )
 
-    if DIRECTORIO_STATIC.is_dir():
-        aplicacion.mount("/static", StaticFiles(directory=str(DIRECTORIO_STATIC)), name="static")
+    directorio_static = resolver_recurso_interno("presentation", "static")
+    if directorio_static.is_dir():
+        aplicacion.mount("/static", StaticFiles(directory=str(directorio_static)), name="static")
 
     _registrar_manejadores_excepciones(aplicacion)
     aplicacion.include_router(router)

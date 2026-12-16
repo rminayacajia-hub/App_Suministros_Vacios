@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from datetime import date
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from suministros_app import __version__
@@ -39,11 +39,33 @@ from suministros_app.presentation.schemas import (
     SolicitudRegistroLoteRequest,
     SolicitudRegistroRequest,
 )
+from suministros_app.runtime_paths import resolver_recurso_interno
 
-DIRECTORIO_TEMPLATES = Path(__file__).resolve().parent / "templates"
+DIRECTORIO_TEMPLATES = resolver_recurso_interno("presentation", "templates")
 templates = Jinja2Templates(directory=str(DIRECTORIO_TEMPLATES))
 
+MESES_ES: tuple[str, ...] = (
+    "ene",
+    "feb",
+    "mar",
+    "abr",
+    "may",
+    "jun",
+    "jul",
+    "ago",
+    "sep",
+    "oct",
+    "nov",
+    "dic",
+)
+
 router = APIRouter()
+
+
+def formatear_fecha_espanol(fecha: date | None = None) -> str:
+    """Formatea una fecha legible en español (ej. `16 dic 2026`) sin depender de locale."""
+    fecha_obj = fecha or date.today()
+    return f"{fecha_obj.day} {MESES_ES[fecha_obj.month - 1]} {fecha_obj.year}"
 
 
 def obtener_settings_request(request: Request) -> Settings:
@@ -82,6 +104,7 @@ def vista_principal(
     settings: Settings = Depends(obtener_settings_request),
 ) -> HTMLResponse:
     """Renderiza la interfaz web principal en español."""
+    fecha_display = formatear_fecha_espanol()
     return templates.TemplateResponse(
         request=request,
         name="index.html",
@@ -90,8 +113,23 @@ def vista_principal(
             "max_upload_mb": settings.max_upload_mb,
             "tipos_suministro": [t.value for t in TipoSuministro],
             "nombre_archivo_hoy": nombre_archivo_hoy(),
+            "fecha_hoy": fecha_display,
+            "fecha_actual_display": fecha_display,
         },
     )
+
+
+@router.get("/favicon.ico", include_in_schema=False)
+def obtener_favicon() -> Response:
+    """Sirve el favicon SVG como respuesta `200 OK` para eliminar 404 en `/favicon.ico`."""
+    ruta_favicon = resolver_recurso_interno("presentation", "static", "favicon.svg")
+    if ruta_favicon.is_file():
+        return FileResponse(
+            path=str(ruta_favicon),
+            media_type="image/svg+xml",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+    return Response(status_code=204)
 
 
 @router.get("/api/v1/health", response_model=HealthResponse, tags=["Sistema"])
