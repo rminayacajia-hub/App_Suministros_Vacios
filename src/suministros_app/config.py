@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from suministros_app.runtime_paths import obtener_directorio_base_operativo
 
 
 class Settings(BaseSettings):
@@ -20,6 +23,10 @@ class Settings(BaseSettings):
 
     app_host: str = Field(default="127.0.0.1", description="Host de escucha local.")
     app_port: int = Field(default=8000, ge=1, le=65535, description="Puerto HTTP local.")
+    app_abrir_navegador: bool = Field(
+        default=True,
+        description="Indica si `run_app.py` abre automáticamente el navegador al iniciar.",
+    )
     excel_dir: str = Field(
         default="Suministros_Vacios",
         description="Directorio operativo de archivos Excel.",
@@ -69,6 +76,13 @@ class Settings(BaseSettings):
         description="Ciudad para la columna CIUDAD al crear la plantilla diaria.",
     )
 
+    def __init__(self, **values: Any) -> None:
+        """Resuelve el archivo `.env` desde la carpeta operativa si no se pasó `_env_file`."""
+        if "_env_file" not in values:
+            env_operativo = obtener_directorio_base_operativo() / ".env"
+            values["_env_file"] = env_operativo if env_operativo.is_file() else ".env"
+        super().__init__(**values)
+
     @property
     def datos_base_plantilla(self) -> tuple[str, str, str, str, str]:
         """Devuelve la tupla de valores base `C:G` para generar la plantilla diaria."""
@@ -86,7 +100,7 @@ class Settings(BaseSettings):
         ruta = Path(self.excel_dir)
         if ruta.is_absolute():
             return ruta.resolve()
-        return (Path.cwd() / ruta).resolve()
+        return (obtener_directorio_base_operativo() / ruta).resolve()
 
     @property
     def max_upload_bytes(self) -> int:

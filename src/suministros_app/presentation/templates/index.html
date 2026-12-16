@@ -4,21 +4,36 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Registro de Suministros Vacíos — HVQ</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ version }}" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="stylesheet" href="/static/styles.css?v={{ version }}" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <div class="brand-icon" aria-hidden="true">SV</div>
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+            <path d="M14 3v5h5" />
+            <line x1="8.5" y1="12.5" x2="8.5" y2="17.5" />
+            <line x1="11" y1="12.5" x2="11" y2="17.5" />
+            <line x1="13.5" y1="12.5" x2="13.5" y2="17.5" />
+            <line x1="15.5" y1="12.5" x2="15.5" y2="17.5" />
+          </svg>
+        </div>
         <div>
           <h1>Registro de Suministros Vacíos</h1>
-          <p class="subtitle">Lectura local individual o por lotes (50+ fotos) y actualización fiel en Excel HVQ</p>
+          <p class="subtitle">Escaneo con pistola de código de barras o fotografías y registro automático en Excel</p>
         </div>
       </div>
       <div class="topbar-meta">
-        <span class="pill pill-local" data-testid="badge-modo">Modo Local 100% Offline</span>
-        <span class="version-tag">v{{ version }}</span>
+        <span class="topbar-chip topbar-chip-status" data-testid="badge-modo">
+          <span class="status-dot" aria-hidden="true"></span>
+          Local · 100% Offline
+        </span>
+        <span class="topbar-chip topbar-chip-date" data-testid="topbar-fecha">{{ fecha_actual_display }}</span>
+        <span class="topbar-chip topbar-chip-version version-tag" data-testid="topbar-version">v{{ version }}</span>
       </div>
     </div>
   </header>
@@ -586,7 +601,7 @@
     </div>
   </div>
 
-  <script src="/static/lector_hid.js" defer></script>
-  <script src="/static/app.js" defer></script>
+  <script src="/static/lector_hid.js?v={{ version }}" defer></script>
+  <script src="/static/app.js?v={{ version }}" defer></script>
 </body>
 </html>

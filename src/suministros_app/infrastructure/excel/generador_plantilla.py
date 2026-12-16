@@ -11,6 +11,8 @@ from openpyxl.drawing.image import Image as OpenpyxlImage
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from PIL import Image as PilImage
 
+from suministros_app.runtime_paths import resolver_recurso_interno
+
 FORMATO_FECHA_HVQ = "[$-409]d-mmm-yy;@"
 
 ENCABEZADOS_SP: tuple[str, ...] = (
@@ -50,7 +52,9 @@ ANCHOS_COLUMNA_SP: dict[str, float] = {
 
 MARCA_INICIO_PNG = b"\x89PNG\r\n\x1a\n"
 MARCA_FIN_PNG = b"IEND\xaeB`\x82"
-RUTA_LOGO_INTERNO = Path(__file__).resolve().parent / "assets" / "logo_hvq.png"
+RUTA_LOGO_INTERNO = resolver_recurso_interno(
+    "infrastructure", "excel", "assets", "logo_hvq.png"
+)
 
 
 def nombre_archivo_hoy(fecha: date | None = None) -> str:
