@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -10,6 +11,12 @@ import suministros_app
 from suministros_app.config import Settings
 from suministros_app.presentation.main import crear_app
 from tests.conftest import crear_plantilla_xlsx_sp
+
+
+def _obtener_version_pyproject() -> str:
+    """Lee dinámicamente la versión declarada en `pyproject.toml`."""
+    pyproject_path = Path(__file__).resolve().parents[2] / "pyproject.toml"
+    return str(tomllib.loads(pyproject_path.read_text(encoding="utf-8"))["project"]["version"])
 
 
 def _crear_cliente_aislado(tmp_path: Path) -> TestClient:
@@ -46,26 +53,28 @@ class TestHeaderYFavicon:
 
     def test_health_devuelve_version_dinamica_paquete(self, tmp_path: Path) -> None:
         client = _crear_cliente_aislado(tmp_path)
+        version_pyproject = _obtener_version_pyproject()
 
         resp = client.get("/api/v1/health")
 
         assert resp.status_code == 200
         body = resp.json()
         assert body["version"] == suministros_app.__version__
-        assert body["version"] == "0.2.0"
+        assert body["version"] == version_pyproject
 
     def test_vista_principal_contiene_header_actualizado_y_panel_lector_intacto(
         self,
         tmp_path: Path,
     ) -> None:
         client = _crear_cliente_aislado(tmp_path)
+        version_pyproject = _obtener_version_pyproject()
 
         resp = client.get("/")
 
         assert resp.status_code == 200
         html = resp.text
         assert f"v{suministros_app.__version__}" in html
-        assert "v0.2.0" in html
+        assert f"v{version_pyproject}" in html
         assert "Local · 100% Offline" in html
         assert (
             "Escaneo con pistola de código de barras o fotografías y registro automático en Excel"
