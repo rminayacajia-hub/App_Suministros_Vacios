@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
+from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
 
 from suministros_app import __version__
 from suministros_app.application.escanear_suministro import EscanearSuministroUseCase
@@ -22,11 +25,13 @@ from suministros_app.infrastructure.excel.generador_plantilla import (
     asegurar_archivo_hoy,
     nombre_archivo_hoy,
 )
+from suministros_app.infrastructure.runtime.gestor_ciclo_vida import GestorCicloVidaServidor
 from suministros_app.presentation.schemas import (
     ArchivoHoyResponse,
     CatalogoPnItemResponse,
     CatalogoPnResponse,
     EstadoHojaSPResponse,
+    EstadoSistemaResponse,
     HealthResponse,
     ListaArchivosResponse,
     ResultadoExtraccionResponse,
@@ -38,6 +43,7 @@ from suministros_app.presentation.schemas import (
     SolicitudLimpiarRegistrosRequest,
     SolicitudRegistroLoteRequest,
     SolicitudRegistroRequest,
+    SolicitudSistemaRequest,
 )
 from suministros_app.runtime_paths import resolver_recurso_interno
 
@@ -58,6 +64,10 @@ MESES_ES: tuple[str, ...] = (
     "nov",
     "dic",
 )
+
+HOSTS_LOCALES_PERMITIDOS: frozenset[str] = frozenset({"127.0.0.1", "::1", "testclient"})
+HOSTNAMES_ORIGIN_PERMITIDOS: frozenset[str] = frozenset({"127.0.0.1", "localhost", "::1"})
+MAX_BYTES_BODY_SISTEMA = 1024
 
 router = APIRouter()
 
@@ -98,10 +108,94 @@ def obtener_uc_limpiar(request: Request) -> LimpiarRegistrosUseCase:
     return request.app.state.uc_limpiar
 
 
+def obtener_gestor_ciclo_vida(request: Request) -> GestorCicloVidaServidor:
+    """Inyecta el gestor de ciclo de vida del servidor local."""
+    return request.app.state.gestor_ciclo_vida
+
+
+def _validar_origen_red_local(request: Request) -> None:
+    """Valida que la petición provenga de loopback y, si incluye Origin, que sea local."""
+    host_cliente = request.client.host if request.client else ""
+    if host_cliente not in HOSTS_LOCALES_PERMITIDOS:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Acceso restringido exclusivamente a conexiones locales.",
+        )
+
+    origin = (request.headers.get("origin") or "").strip()
+    if origin:
+        partes = urlsplit(origin)
+        hostname_origin = (partes.hostname or "").lower()
+        if partes.scheme != "http" or hostname_origin not in HOSTNAMES_ORIGIN_PERMITIDOS:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cabecera Origin no autorizada para endpoints locales de sistema.",
+            )
+
+
+def _validar_peticion_sistema_local(
+    request: Request,
+    token: str | None,
+    gestor: GestorCicloVidaServidor,
+) -> None:
+    """Valida IP loopback, cabecera Origin local y token efímero en tiempo constante."""
+    _validar_origen_red_local(request)
+    if not gestor.validar_token(token):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Token de sesión local inválido o ausente.",
+        )
+
+
+async def _leer_y_validar_sistema(
+    request: Request,
+    gestor: GestorCicloVidaServidor,
+) -> SolicitudSistemaRequest:
+    """Lee un payload JSON o text/plain (<= 1 KB), valida seguridad local y esquema."""
+    _validar_origen_red_local(request)
+
+    cuerpo = await request.body()
+    if len(cuerpo) > MAX_BYTES_BODY_SISTEMA:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="El cuerpo de la solicitud de sistema excede el límite de 1 KB.",
+        )
+
+    try:
+        datos = json.loads(cuerpo.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cuerpo JSON inválido en la solicitud de sistema.",
+        ) from exc
+
+    if not isinstance(datos, dict):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El cuerpo debe ser un objeto JSON.",
+        )
+
+    token_recibido = datos.get("token")
+    _validar_peticion_sistema_local(
+        request,
+        token_recibido if isinstance(token_recibido, str) else None,
+        gestor,
+    )
+
+    try:
+        return SolicitudSistemaRequest.model_validate(datos)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Parámetros de identificación de pestaña inválidos.",
+        ) from exc
+
+
 @router.get("/", response_class=HTMLResponse, include_in_schema=False)
 def vista_principal(
     request: Request,
     settings: Settings = Depends(obtener_settings_request),
+    gestor: GestorCicloVidaServidor = Depends(obtener_gestor_ciclo_vida),
 ) -> HTMLResponse:
     """Renderiza la interfaz web principal en español."""
     fecha_display = formatear_fecha_espanol()
@@ -115,6 +209,7 @@ def vista_principal(
             "nombre_archivo_hoy": nombre_archivo_hoy(),
             "fecha_hoy": fecha_display,
             "fecha_actual_display": fecha_display,
+            "token_sesion": gestor.token_sesion,
         },
     )
 
@@ -167,12 +262,14 @@ def obtener_catalogo_pn() -> CatalogoPnResponse:
 def crear_o_usar_archivo_hoy(
     settings: Settings = Depends(obtener_settings_request),
     uc_listar: ListarRegistrosUseCase = Depends(obtener_uc_listar),
+    gestor: GestorCicloVidaServidor = Depends(obtener_gestor_ciclo_vida),
 ) -> ArchivoHoyResponse:
     """Crea (si no existe) el archivo diario `Suministros_Vacios_HVQ_DD-MM-YYYY.xlsx`."""
-    ruta, creado = asegurar_archivo_hoy(
-        settings.ruta_excel_dir,
-        datos_base=settings.datos_base_plantilla,
-    )
+    with gestor.operacion_critica():
+        ruta, creado = asegurar_archivo_hoy(
+            settings.ruta_excel_dir,
+            datos_base=settings.datos_base_plantilla,
+        )
     archivos = uc_listar.listar_archivos()
     return ArchivoHoyResponse(archivo=ruta.name, creado=creado, archivos=archivos)
 
@@ -203,6 +300,7 @@ async def escanear_suministro(
 def registrar_suministro(
     payload: SolicitudRegistroRequest,
     uc_registrar: RegistrarSuministroUseCase = Depends(obtener_uc_registrar),
+    gestor: GestorCicloVidaServidor = Depends(obtener_gestor_ciclo_vida),
 ) -> ResultadoRegistroResponse:
     """Registra el suministro validado en la hoja `SP` creando respaldo previo."""
     solicitud = SolicitudRegistro(
@@ -213,7 +311,8 @@ def registrar_suministro(
         cantidad=payload.cantidad,
         permitir_duplicado=payload.permitir_duplicado,
     )
-    resultado = uc_registrar.ejecutar(solicitud)
+    with gestor.operacion_critica():
+        resultado = uc_registrar.ejecutar(solicitud)
     return ResultadoRegistroResponse.desde_entidad(resultado)
 
 
@@ -221,6 +320,7 @@ def registrar_suministro(
 def registrar_lote_suministros(
     payload: SolicitudRegistroLoteRequest,
     uc_registrar_lote: RegistrarLoteUseCase = Depends(obtener_uc_registrar_lote),
+    gestor: GestorCicloVidaServidor = Depends(obtener_gestor_ciclo_vida),
 ) -> ResultadoRegistroLoteResponse:
     """Registra múltiples suministros en la hoja `SP` con un único respaldo previo."""
     items = [
@@ -233,11 +333,12 @@ def registrar_lote_suministros(
         )
         for item in payload.registros
     ]
-    resultado = uc_registrar_lote.ejecutar(
-        nombre_archivo=payload.archivo,
-        items=items,
-        permitir_duplicados=payload.permitir_duplicados,
-    )
+    with gestor.operacion_critica():
+        resultado = uc_registrar_lote.ejecutar(
+            nombre_archivo=payload.archivo,
+            items=items,
+            permitir_duplicados=payload.permitir_duplicados,
+        )
     return ResultadoRegistroLoteResponse.desde_entidad(resultado)
 
 
@@ -249,9 +350,11 @@ def registrar_lote_suministros(
 def limpiar_registros_sp(
     payload: SolicitudLimpiarRegistrosRequest,
     uc_limpiar: LimpiarRegistrosUseCase = Depends(obtener_uc_limpiar),
+    gestor: GestorCicloVidaServidor = Depends(obtener_gestor_ciclo_vida),
 ) -> ResultadoLimpiarRegistrosResponse:
     """Limpia los registros `H9:K16` y filas extra de la hoja `SP` creando respaldo previo."""
-    estado_limpio, ruta_respaldo = uc_limpiar.ejecutar(payload.archivo)
+    with gestor.operacion_critica():
+        estado_limpio, ruta_respaldo = uc_limpiar.ejecutar(payload.archivo)
     return ResultadoLimpiarRegistrosResponse(
         estado=EstadoHojaSPResponse.desde_entidad(estado_limpio),
         ruta_respaldo=ruta_respaldo,
@@ -260,6 +363,64 @@ def limpiar_registros_sp(
             f"(0 ocupadas, {estado_limpio.filas_libres} libres). "
             "Se creó respaldo automático previo."
         ),
+    )
+
+
+@router.post(
+    "/api/v1/sistema/heartbeat",
+    response_model=EstadoSistemaResponse,
+    tags=["Sistema"],
+)
+async def registrar_heartbeat_sistema(
+    request: Request,
+    gestor: GestorCicloVidaServidor = Depends(obtener_gestor_ciclo_vida),
+) -> EstadoSistemaResponse:
+    """Registra el latido periódico de una pestaña local activa."""
+    solicitud = await _leer_y_validar_sistema(request, gestor)
+    clientes = gestor.registrar_heartbeat(solicitud.client_id)
+    return EstadoSistemaResponse(
+        estado="ok",
+        clientes_activos=clientes,
+        auto_apagado_activo=gestor.habilitado,
+    )
+
+
+@router.post(
+    "/api/v1/sistema/cerrando",
+    response_model=EstadoSistemaResponse,
+    tags=["Sistema"],
+)
+async def notificar_cierre_sistema(
+    request: Request,
+    gestor: GestorCicloVidaServidor = Depends(obtener_gestor_ciclo_vida),
+) -> EstadoSistemaResponse:
+    """Recibe la señal `sendBeacon` de cierre de pestaña e inicia la ventana de gracia."""
+    solicitud = await _leer_y_validar_sistema(request, gestor)
+    clientes = gestor.notificar_cierre(solicitud.client_id)
+    return EstadoSistemaResponse(
+        estado="ok",
+        clientes_activos=clientes,
+        auto_apagado_activo=gestor.habilitado,
+    )
+
+
+@router.post(
+    "/api/v1/sistema/salir",
+    response_model=EstadoSistemaResponse,
+    tags=["Sistema"],
+)
+async def solicitar_salida_sistema(
+    request: Request,
+    gestor: GestorCicloVidaServidor = Depends(obtener_gestor_ciclo_vida),
+) -> EstadoSistemaResponse:
+    """Solicita el apagado limpio inmediato de la aplicación local (botón Salir)."""
+    await _leer_y_validar_sistema(request, gestor)
+    apagado = gestor.solicitar_apagado_inmediato()
+    return EstadoSistemaResponse(
+        estado="ok",
+        clientes_activos=gestor.clientes_activos,
+        auto_apagado_activo=gestor.habilitado,
+        apagado_solicitado=apagado,
     )
 
 

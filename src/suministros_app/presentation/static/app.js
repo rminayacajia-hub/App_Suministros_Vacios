@@ -78,6 +78,10 @@
     btnVisorAnterior: document.getElementById("btn-visor-anterior"),
     btnVisorSiguiente: document.getElementById("btn-visor-siguiente"),
     btnVisorCerrar: document.getElementById("btn-visor-cerrar"),
+    btnSalirApp: document.getElementById("btn-salir-app"),
+    modalSalirApp: document.getElementById("modal-salir-app"),
+    btnCancelarSalirApp: document.getElementById("btn-cancelar-salir-app"),
+    btnConfirmarSalirApp: document.getElementById("btn-confirmar-salir-app"),
   };
 
   function mostrarBanner(mensaje, tipo = "info") {
@@ -1198,6 +1202,8 @@
     if (ev.key === "Escape") {
       if (!els.modalVisorFoto.classList.contains("oculto")) {
         cerrarVisorFoto();
+      } else if (els.modalSalirApp && !els.modalSalirApp.classList.contains("oculto")) {
+        els.modalSalirApp.classList.add("oculto");
       } else if (!els.modalLimpiarSp.classList.contains("oculto")) {
         els.modalLimpiarSp.classList.add("oculto");
       } else if (!els.modalDuplicado.classList.contains("oculto")) {
@@ -1245,8 +1251,141 @@
     hayModalAbierto: () =>
       !els.modalDuplicado.classList.contains("oculto") ||
       !els.modalLimpiarSp.classList.contains("oculto") ||
-      !els.modalVisorFoto.classList.contains("oculto"),
+      !els.modalVisorFoto.classList.contains("oculto") ||
+      Boolean(els.modalSalirApp && !els.modalSalirApp.classList.contains("oculto")),
   };
+
+  // --- Ciclo de vida local (Heartbeat + sendBeacon + Botón Salir) ---
+  const INTERVALO_HEARTBEAT_MS = 5000;
+  const CLAVE_CLIENT_ID = "suministros_client_id";
+  let temporizadorHeartbeat = null;
+  let cierreNotificado = false;
+  let aplicacionCerrada = false;
+
+  function obtenerTokenSesionLocal() {
+    const meta = document.querySelector('meta[name="app-session-token"]');
+    return meta ? (meta.getAttribute("content") || "").trim() : "";
+  }
+
+  function obtenerClientIdPestana() {
+    try {
+      const guardado = sessionStorage.getItem(CLAVE_CLIENT_ID);
+      if (guardado && /^[A-Za-z0-9_-]{4,64}$/.test(guardado)) {
+        return guardado;
+      }
+    } catch {
+      // sessionStorage no disponible; se genera en memoria
+    }
+
+    let nuevoId = "";
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      nuevoId = window.crypto.randomUUID();
+    } else {
+      nuevoId = `tab_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    }
+
+    try {
+      sessionStorage.setItem(CLAVE_CLIENT_ID, nuevoId);
+    } catch {
+      // Ignorar si el navegador restringe sessionStorage
+    }
+    return nuevoId;
+  }
+
+  const tokenSesionLocal = obtenerTokenSesionLocal();
+  const clientIdPestana = obtenerClientIdPestana();
+
+  function enviarHeartbeatLocal() {
+    if (aplicacionCerrada || !tokenSesionLocal) {
+      return;
+    }
+    fetch("/api/v1/sistema/heartbeat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client_id: clientIdPestana, token: tokenSesionLocal }),
+      keepalive: false,
+    }).catch(() => {
+      // Silencioso ante cortes transitorios
+    });
+  }
+
+  function notificarCierrePestana() {
+    if (cierreNotificado || aplicacionCerrada || !tokenSesionLocal) {
+      return;
+    }
+    cierreNotificado = true;
+    const payload = JSON.stringify({ client_id: clientIdPestana, token: tokenSesionLocal });
+    if (navigator.sendBeacon) {
+      const blob = new Blob([payload], { type: "text/plain;charset=UTF-8" });
+      navigator.sendBeacon("/api/v1/sistema/cerrando", blob);
+    } else {
+      fetch("/api/v1/sistema/cerrando", {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=UTF-8" },
+        body: payload,
+        keepalive: true,
+      }).catch(() => {});
+    }
+  }
+
+  async function confirmarSalidaAplicacion() {
+    if (aplicacionCerrada) {
+      return;
+    }
+    aplicacionCerrada = true;
+    cierreNotificado = true;
+
+    if (temporizadorHeartbeat !== null) {
+      clearInterval(temporizadorHeartbeat);
+      temporizadorHeartbeat = null;
+    }
+
+    if (els.modalSalirApp) {
+      els.modalSalirApp.classList.add("oculto");
+    }
+    if (els.btnSalirApp) {
+      els.btnSalirApp.disabled = true;
+    }
+
+    try {
+      await fetch("/api/v1/sistema/salir", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client_id: clientIdPestana, token: tokenSesionLocal }),
+      });
+    } catch {
+      // Si el servidor cerró inmediatamente la conexión, el objetivo ya se cumplió
+    }
+
+    mostrarBanner(
+      "Aplicación cerrada correctamente. Ya puedes cerrar esta pestaña.",
+      "success"
+    );
+    window.close();
+  }
+
+  if (els.btnSalirApp && els.modalSalirApp) {
+    els.btnSalirApp.addEventListener("click", () => {
+      els.modalSalirApp.classList.remove("oculto");
+    });
+  }
+  if (els.btnCancelarSalirApp && els.modalSalirApp) {
+    els.btnCancelarSalirApp.addEventListener("click", () => {
+      els.modalSalirApp.classList.add("oculto");
+    });
+  }
+  if (els.btnConfirmarSalirApp) {
+    els.btnConfirmarSalirApp.addEventListener("click", () => {
+      confirmarSalidaAplicacion();
+    });
+  }
+
+  if (tokenSesionLocal) {
+    enviarHeartbeatLocal();
+    temporizadorHeartbeat = window.setInterval(enviarHeartbeatLocal, INTERVALO_HEARTBEAT_MS);
+    window.addEventListener("pagehide", notificarCierrePestana);
+    window.addEventListener("beforeunload", notificarCierrePestana);
+  }
 
   window.SuministrosAppBridge = appBridge;
   if (window.LectorHidModule && typeof window.LectorHidModule.inicializar === "function") {

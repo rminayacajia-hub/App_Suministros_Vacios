@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
 from functools import partial
 from pathlib import Path
 
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI, Request, Response, status
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -29,6 +30,7 @@ from suministros_app.domain.exceptions import (
 )
 from suministros_app.infrastructure.excel.factory import crear_repositorio_excel
 from suministros_app.infrastructure.excel.gestor_respaldos import GestorRespaldosExcel
+from suministros_app.infrastructure.runtime.gestor_ciclo_vida import GestorCicloVidaServidor
 from suministros_app.infrastructure.security.validador_imagen import ValidadorArchivoImagen
 from suministros_app.infrastructure.security.validador_rutas import validar_ruta_excel
 from suministros_app.infrastructure.vision.extractor_compuesto import ExtractorCompuestoSuministro
@@ -37,6 +39,16 @@ from suministros_app.presentation.routes import router
 from suministros_app.runtime_paths import resolver_recurso_interno
 
 DIRECTORIO_STATIC: Path = resolver_recurso_interno("presentation", "static")
+CSP_ESTRICTO = (
+    "default-src 'self'; "
+    "img-src 'self' blob: data:; "
+    "style-src 'self'; "
+    "script-src 'self'; "
+    "connect-src 'self'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'"
+)
 logger = logging.getLogger(__name__)
 
 
@@ -126,7 +138,10 @@ def _registrar_manejadores_excepciones(app: FastAPI) -> None:
         )
 
 
-def crear_app(settings: Settings | None = None) -> FastAPI:
+def crear_app(
+    settings: Settings | None = None,
+    gestor_ciclo_vida: GestorCicloVidaServidor | None = None,
+) -> FastAPI:
     """Construye y configura la instancia principal de FastAPI con todas sus dependencias."""
     cfg = settings or obtener_settings()
 
@@ -135,6 +150,19 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
         description="Identificación local de seriales de suministros vacíos y registro en Excel.",
         version=__version__,
     )
+
+    @aplicacion.middleware("http")
+    async def agregar_cabeceras_seguridad(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        """Aplica cabeceras HTTP defensivas OWASP en todas las respuestas."""
+        respuesta = await call_next(request)
+        respuesta.headers.setdefault("X-Content-Type-Options", "nosniff")
+        respuesta.headers.setdefault("X-Frame-Options", "DENY")
+        respuesta.headers.setdefault("Referrer-Policy", "no-referrer")
+        respuesta.headers.setdefault("Content-Security-Policy", CSP_ESTRICTO)
+        return respuesta
 
     # Ensamblaje de adaptadores y casos de uso (Composition Root).
     directorio_excel = cfg.ruta_excel_dir
@@ -147,8 +175,14 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
     extractor_local = ExtractorLocalBarcodeOcr(tesseract_cmd=cfg.tesseract_cmd)
     extractor = ExtractorCompuestoSuministro(extractor_local=extractor_local)
     gestor_respaldos = GestorRespaldosExcel(max_backup_count=cfg.max_backup_count)
+    gestor_ciclo = gestor_ciclo_vida or GestorCicloVidaServidor(
+        habilitado=cfg.auto_apagado_efectivo,
+        gracia_cierre_segundos=cfg.app_gracia_cierre_segundos,
+        timeout_inactividad_segundos=cfg.app_timeout_inactividad_segundos,
+    )
 
     aplicacion.state.settings = cfg
+    aplicacion.state.gestor_ciclo_vida = gestor_ciclo
     aplicacion.state.uc_escanear = EscanearSuministroUseCase(
         validador_imagen=validador_imagen,
         extractor=extractor,

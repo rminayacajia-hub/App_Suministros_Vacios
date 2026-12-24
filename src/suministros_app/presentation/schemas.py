@@ -369,3 +369,30 @@ class ResultadoLecturaHidResponse(BaseModel):
             es_pn=entidad.es_pn,
             mensaje=entidad.mensaje,
         )
+
+
+class SolicitudSistemaRequest(BaseModel):
+    """Payload de control local para heartbeat, cierre de pestaña y salida manual."""
+
+    client_id: str = Field(
+        ...,
+        min_length=4,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9_-]{4,64}$",
+        description="Identificador único de la pestaña del navegador.",
+    )
+    token: str = Field(
+        ...,
+        min_length=16,
+        max_length=128,
+        description="Token efímero de sesión local.",
+    )
+
+
+class EstadoSistemaResponse(BaseModel):
+    """Respuesta de estado de los endpoints locales de ciclo de vida."""
+
+    estado: str = "ok"
+    clientes_activos: int
+    auto_apagado_activo: bool
+    apagado_solicitado: bool = False

@@ -35,6 +35,7 @@ src/suministros_app/infrastructure/excel/assets/logo_hvq.png
 .DS_Store
 Thumbs.db
 *.log
+logs/
 AGENTS.md
 .antigravity/
 .agent/

@@ -9,7 +9,10 @@ from typing import Any
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from suministros_app.runtime_paths import obtener_directorio_base_operativo
+from suministros_app.runtime_paths import (
+    es_ejecutable_congelado,
+    obtener_directorio_base_operativo,
+)
 
 
 class Settings(BaseSettings):
@@ -26,6 +29,25 @@ class Settings(BaseSettings):
     app_abrir_navegador: bool = Field(
         default=True,
         description="Indica si `run_app.py` abre automáticamente el navegador al iniciar.",
+    )
+    app_auto_apagado: bool | None = Field(
+        default=None,
+        description=(
+            "Activa el auto-apagado limpio al cerrar el navegador. "
+            "Si es None, se activa automáticamente solo en el ejecutable congelado (.exe)."
+        ),
+    )
+    app_gracia_cierre_segundos: float = Field(
+        default=8.0,
+        ge=2.0,
+        le=60.0,
+        description="Segundos de gracia tras cerrar la última pestaña para tolerar recargas F5.",
+    )
+    app_timeout_inactividad_segundos: float = Field(
+        default=20.0,
+        ge=10.0,
+        le=300.0,
+        description="Segundos máximos sin heartbeat antes de considerar cerrada una pestaña.",
     )
     excel_dir: str = Field(
         default="Suministros_Vacios",
@@ -101,6 +123,13 @@ class Settings(BaseSettings):
         if ruta.is_absolute():
             return ruta.resolve()
         return (obtener_directorio_base_operativo() / ruta).resolve()
+
+    @property
+    def auto_apagado_efectivo(self) -> bool:
+        """Retorna si el auto-apagado debe activarse según configuración o modo congelado."""
+        if self.app_auto_apagado is None:
+            return es_ejecutable_congelado()
+        return self.app_auto_apagado
 
     @property
     def max_upload_bytes(self) -> int:
