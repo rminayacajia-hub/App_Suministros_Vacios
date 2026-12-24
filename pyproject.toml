@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "suministros-app"
-version = "0.3.1"
+version = "0.3.2"
 description = "Aplicación web local para identificar seriales de suministros vacíos desde fotografías y registrarlos en Excel."
 readme = "docs/03-arquitectura-propuesta.md"
 requires-python = ">=3.11"

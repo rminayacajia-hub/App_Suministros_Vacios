@@ -90,9 +90,9 @@ class TestNormalizarPnHid:
     """Valida limpieza de prefijos ANSI de Part Number (PN) e inferencia de tipo HVQ."""
 
     def test_pn_con_prefijo_di_1p_y_crlf(self) -> None:
-        resultado = normalizar_pn_hid("1P56F4H00\r\n")
+        resultado = normalizar_pn_hid("1P56F4U00\r\n")
 
-        assert resultado.pn == "56F4H00"
+        assert resultado.pn == "56F4U00"
         assert resultado.serial is None
         assert resultado.prefijo_limpiado == "1P"
         assert resultado.tipo_sugerido == TipoSuministro.TONER
@@ -154,9 +154,9 @@ class TestInterpretarLecturaHid:
         assert resultado.es_pn is False
 
     def test_modo_pn(self) -> None:
-        resultado = interpretar_lectura_hid("1P56F4H00\r\n", modo_esperado="pn")
+        resultado = interpretar_lectura_hid("1P56F4U00\r\n", modo_esperado="pn")
 
-        assert resultado.pn == "56F4H00"
+        assert resultado.pn == "56F4U00"
         assert resultado.serial is None
         assert resultado.tipo_sugerido == TipoSuministro.TONER
         assert resultado.es_pn is True

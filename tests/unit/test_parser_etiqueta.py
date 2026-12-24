@@ -94,12 +94,12 @@ class TestParserEtiquetaSuministro:
     def test_prefijo_ansi_s_y_barcode_data_identifier_lexmark(self) -> None:
         resultado = self.parser.parsear(
             codigos_barras=[("SCAB250972E8E", "Code128")],
-            texto_ocr="(S)CAB250972E8E\nP/N: 56F4H00",
+            texto_ocr="(S)CAB250972E8E\nP/N: 56F4U00",
         )
 
         assert resultado.serial_principal == "CAB250972E8E"
         assert resultado.confianza == 0.98
-        assert resultado.pn_sugerido == "56F4H00"
+        assert resultado.pn_sugerido == "56F4U00"
         assert resultado.tipo_sugerido == TipoSuministro.TONER
 
         valores = [c.valor for c in resultado.candidatos]
@@ -111,7 +111,7 @@ class TestParserEtiquetaSuministro:
     @pytest.mark.parametrize(
         ("pn", "tipo_esperado"),
         [
-            ("56F4H00", TipoSuministro.TONER),
+            ("56F4U00", TipoSuministro.TONER),
             ("58D4U00", TipoSuministro.TONER),
             ("66S4X00", TipoSuministro.TONER),
             ("50F4X00", TipoSuministro.TONER),

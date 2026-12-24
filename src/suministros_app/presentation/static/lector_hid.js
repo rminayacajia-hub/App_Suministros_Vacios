@@ -332,7 +332,7 @@
       if (estadoHid.pasoActual === "pn") {
         indicadorPaso.textContent = "Paso 1 de 2: Escanea el código de barras del PN";
         indicadorPaso.className = "lector-paso-pill lector-paso-pn";
-        inputHid.placeholder = "Paso 1: Escanea el PN (ej. 56F4H00 o 1P56F4H00)...";
+        inputHid.placeholder = "Paso 1: Escanea el PN (ej. 56F4U00 o 1P56F4U00)...";
         btnReiniciarPaso.classList.add("oculto");
       } else {
         const pnActual = inputPn.value.trim().toUpperCase() || "(sin PN)";
