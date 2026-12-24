@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="app-session-token" content="{{ token_sesion }}" />
   <title>Registro de Suministros Vacíos — HVQ</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ version }}" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
@@ -34,6 +35,20 @@
         </span>
         <span class="topbar-chip topbar-chip-date" data-testid="topbar-fecha">{{ fecha_actual_display }}</span>
         <span class="topbar-chip topbar-chip-version version-tag" data-testid="topbar-version">v{{ version }}</span>
+        <button
+          type="button"
+          id="btn-salir-app"
+          class="topbar-chip topbar-btn-salir"
+          title="Cerrar la aplicación de forma segura"
+          data-testid="btn-salir-app"
+        >
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16 17 21 12 16 7" />
+            <line x1="21" y1="12" x2="9" y2="12" />
+          </svg>
+          <span>Salir</span>
+        </button>
       </div>
     </div>
   </header>
@@ -596,6 +611,23 @@
         <span id="visor-foto-contador" class="hint" data-testid="visor-foto-contador"></span>
         <button type="button" id="btn-visor-siguiente" class="btn btn-secondary" data-testid="btn-visor-siguiente">
           Siguiente →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de confirmación para cerrar la aplicación -->
+  <div id="modal-salir-app" class="modal-backdrop oculto" role="dialog" aria-modal="true" aria-labelledby="modal-salir-app-titulo" data-testid="modal-salir-app">
+    <div class="modal-card">
+      <h3 id="modal-salir-app-titulo">Cerrar aplicación</h3>
+      <p>¿Deseas detener el servidor local y cerrar <strong>Registro de Suministros Vacíos</strong>?</p>
+      <p class="modal-sub">Si hay una escritura en Excel en curso, la aplicación esperará a que finalice antes de cerrarse.</p>
+      <div class="modal-actions">
+        <button type="button" id="btn-cancelar-salir-app" class="btn btn-secondary" data-testid="btn-cancelar-salir-app">
+          Cancelar
+        </button>
+        <button type="button" id="btn-confirmar-salir-app" class="btn btn-warning" data-testid="btn-confirmar-salir-app">
+          Sí, cerrar aplicación
         </button>
       </div>
     </div>

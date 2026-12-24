@@ -90,7 +90,7 @@ class TestRuntimePathsSeguridad:
 
 
 class TestVersionDinamica:
-    """Valida lectura dinámica de versión desde metadatos del paquete y fallback seguro."""
+    """Valida resolución dinámica de versión en desarrollo, congelado y fallback seguro."""
 
     def test_obtener_version_paquete_devuelve_version_instalada(self) -> None:
         pyproject_path = Path(__file__).resolve().parents[2] / "pyproject.toml"
@@ -102,13 +102,39 @@ class TestVersionDinamica:
         assert version_actual == version_pyproject
         assert suministros_app.__version__ == version_actual
 
+    def test_desarrollo_prioriza_pyproject_sobre_metadata_desactualizada(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(suministros_app, "es_ejecutable_congelado", lambda: False)
+        monkeypatch.setattr(suministros_app, "_leer_version_pyproject", lambda: "9.9.9")
+        monkeypatch.setattr(suministros_app, "version", lambda _nombre: "0.1.0")
+
+        assert obtener_version_paquete() == "9.9.9"
+
+    def test_modo_congelado_ignora_pyproject_y_lee_importlib_metadata(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        mock_pyproject = MagicMock(return_value="9.9.9")
+        monkeypatch.setattr(suministros_app, "es_ejecutable_congelado", lambda: True)
+        monkeypatch.setattr(suministros_app, "_leer_version_pyproject", mock_pyproject)
+        monkeypatch.setattr(suministros_app, "version", lambda _nombre: "1.2.3")
+
+        assert obtener_version_paquete() == "1.2.3"
+        mock_pyproject.assert_not_called()
+
+    @pytest.mark.parametrize("congelado", [False, True])
     def test_obtener_version_paquete_usa_respaldo_si_no_existe_metadato(
         self,
         monkeypatch: pytest.MonkeyPatch,
+        congelado: bool,
     ) -> None:
         def _lanzar_no_encontrado(_nombre: str) -> str:
             raise PackageNotFoundError("suministros-app")
 
+        monkeypatch.setattr(suministros_app, "es_ejecutable_congelado", lambda: congelado)
+        monkeypatch.setattr(suministros_app, "_leer_version_pyproject", lambda: None)
         monkeypatch.setattr(suministros_app, "version", _lanzar_no_encontrado)
 
         assert obtener_version_paquete() == VERSION_RESPALDO
@@ -153,14 +179,23 @@ class TestRunApp:
     def test_main_con_no_browser_no_abre_navegador(
         self,
         monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
     ) -> None:
         mock_open = MagicMock()
-        mock_uvicorn = MagicMock()
+        mock_server = MagicMock()
+        mock_server_cls = MagicMock(return_value=mock_server)
+        monkeypatch.setattr(
+            run_app,
+            "configurar_logging_archivo",
+            MagicMock(return_value=tmp_path / "logs" / "app.log"),
+        )
+        monkeypatch.setattr(run_app, "verificar_instancia_activa", lambda _url: False)
         monkeypatch.setattr(run_app.webbrowser, "open", mock_open)
-        monkeypatch.setattr(run_app.uvicorn, "run", mock_uvicorn)
+        monkeypatch.setattr(run_app.uvicorn, "Server", mock_server_cls)
 
         assert run_app.parsear_argumentos(["--no-browser"]).no_browser is True
         run_app.main(argv=["--no-browser"])
 
         mock_open.assert_not_called()
-        mock_uvicorn.assert_called_once()
+        mock_server_cls.assert_called_once()
+        mock_server.run.assert_called_once()

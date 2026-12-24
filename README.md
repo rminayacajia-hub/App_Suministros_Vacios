@@ -16,7 +16,8 @@ Aplicación web local en Python (**FastAPI**) para identificar el número de ser
   - Actualización condicional de fecha actual en columna `B`, `CANT = 1` por defecto y respaldo automático previo en `Suministros_Vacios/_respaldos/`.
   - Expansión automática de filas antes de la fila de totales preservando estilos `B:K`, datos base `B:G` y actualizando `=SUM(K9:K{última})`.
   - Botón de limpieza segura de hoja `SP` (con respaldo previo y actualización inmediata de indicadores).
-- **Seguridad (OWASP):** validación de imágenes por *magic bytes* (JPEG/MPO/PNG/WEBP), defensa contra *Excel Formula Injection* y *Path Traversal*, y ejecución estrictamente local en `127.0.0.1`.
+- **Ejecución de escritorio oculta y ciclo de vida:** ejecutable `.exe` sin ventana de consola (con registro rotativo en `logs/app.log`), auto-apagado seguro tras 8 s al cerrar el navegador (tolerante a recargas `F5` y múltiples pestañas), botón discreto **Salir** en la cabecera e instancia única en Windows.
+- **Seguridad (OWASP):** validación de imágenes por *magic bytes* (JPEG/MPO/PNG/WEBP), defensa contra *Excel Formula Injection* y *Path Traversal*, ejecución estrictamente local en `127.0.0.1`, cabeceras HTTP seguras (`CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`) y token criptográfico efímero en RAM para el control de cierre.
 
 ## Requisitos
 - **Python 3.11+**
@@ -37,6 +38,17 @@ Copy-Item .env.example .env
 ```
 
 Abre en tu navegador: **`http://127.0.0.1:8000`**
+
+## Compilar ejecutable `.exe` (Windows)
+```powershell
+# Compilar ejecutable sin consola y actualizar acceso directo
+.\scripts\compilar_exe.ps1
+
+# Opciones disponibles:
+#   -OmitirActualizacionVenv  Omite la actualización de dependencias en .venv
+#   -SinAccesoDirecto         No crea ni actualiza el acceso directo en el Escritorio
+.\scripts\compilar_exe.ps1 -OmitirActualizacionVenv -SinAccesoDirecto
+```
 
 ## Pruebas y calidad
 ```powershell

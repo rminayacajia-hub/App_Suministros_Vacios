@@ -145,6 +145,28 @@ code {
   color: #bfdbfe;
 }
 
+.topbar-btn-salir {
+  cursor: pointer;
+  font-family: inherit;
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(252, 165, 165, 0.32);
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.topbar-btn-salir:hover:not(:disabled),
+.topbar-btn-salir:focus-visible:not(:disabled) {
+  background: rgba(220, 38, 38, 0.34);
+  border-color: rgba(254, 202, 202, 0.6);
+  color: #ffffff;
+  outline: none;
+}
+
+.topbar-btn-salir:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .status-dot {
   width: 8px;
   height: 8px;
