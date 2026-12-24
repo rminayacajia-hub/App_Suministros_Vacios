@@ -9,7 +9,7 @@ from pathlib import Path
 from suministros_app.runtime_paths import es_ejecutable_congelado
 
 NOMBRE_PAQUETE = "suministros-app"
-VERSION_RESPALDO = "0.3.2"
+VERSION_RESPALDO = "0.4.0"
 
 
 def _leer_version_pyproject() -> str | None:
