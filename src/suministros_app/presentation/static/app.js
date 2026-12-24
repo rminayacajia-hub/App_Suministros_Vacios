@@ -809,7 +809,7 @@
       inpPn.setAttribute("list", "catalogo-pn-datalist");
       inpPn.maxLength = 40;
       inpPn.value = item.pn;
-      inpPn.placeholder = "Ej. 56F4H00";
+      inpPn.placeholder = "Ej. 56F4U00";
       const sincronizarPnFila = () => {
         item.pn = inpPn.value.trim().toUpperCase();
         const tipoInferido = inferirTipoPorPnLocal(item.pn);

@@ -46,12 +46,12 @@ class TestApiLectorHid:
 
         resp = client.post(
             "/api/v1/lector/interpretar",
-            json={"lectura": "1P56F4H00", "modo_esperado": "pn"},
+            json={"lectura": "1P56F4U00", "modo_esperado": "pn"},
         )
 
         assert resp.status_code == 200
         body = resp.json()
-        assert body["pn"] == "56F4H00"
+        assert body["pn"] == "56F4U00"
         assert body["prefijo_limpiado"] == "1P"
         assert body["tipo_sugerido"] == "Tóner"
         assert body["serial"] is None

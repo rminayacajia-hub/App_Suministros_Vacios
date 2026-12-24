@@ -154,7 +154,7 @@ class TestApiIntegracion:
         assert datos_cat["total"] == 7
         mapa_cat = {item["pn"]: item["tipo_producto"] for item in datos_cat["items"]}
         assert mapa_cat == {
-            "56F4H00": "Tóner",
+            "56F4U00": "Tóner",
             "58D4U00": "Tóner",
             "66S4X00": "Tóner",
             "50F4X00": "Tóner",
@@ -162,6 +162,7 @@ class TestApiIntegracion:
             "56F0Z00": "Unidad de imagen",
             "66S0Z00": "Unidad de imagen",
         }
+        assert "56F4H00" not in mapa_cat
 
         esperado = nombre_archivo_hoy(date.today())
         resp_hoy_1 = client.post("/api/v1/archivos/crear-hoy")

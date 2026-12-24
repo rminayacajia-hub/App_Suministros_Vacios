@@ -9,7 +9,7 @@ from suministros_app.domain.entities import TipoSuministro
 CATALOGO_PN_HVQ: MappingProxyType[str, TipoSuministro] = MappingProxyType(
     {
         # Tóneres Lexmark frecuentes en HVQ
-        "56F4H00": TipoSuministro.TONER,
+        "56F4U00": TipoSuministro.TONER,
         "58D4U00": TipoSuministro.TONER,
         "66S4X00": TipoSuministro.TONER,
         "50F4X00": TipoSuministro.TONER,
